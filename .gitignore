@@ -47,3 +47,7 @@ next-env.d.ts
 
 # generated artifact runtime
 /public/artifact-runtime/
+
+# vendored CLIProxyAPI fork: keep its example env files
+!/cliproxy/.env.example
+!/cliproxy/.env.cluster.example
