@@ -4,7 +4,8 @@ A self-hosted, multi-user agentic chat platform. People work in **Threads** with
 
 - **Agent threads**: streaming replies, reasoning summaries, web search steps (searches, opened pages, find-in-page) with sources, and inline clickable citations.
 - **Background runs**: replies keep generating on the server if you close or switch tabs. Reopening the thread reattaches to the live stream. Stop works at any time.
-- **Models from CLIProxyAPI**: loaded automatically from `GET /v1/models`. Admins choose which are enabled. Includes a model + reasoning-effort selector (efforts are capped at X-High; Luna also offers "Disabled").
+- **Built-in proxy for ChatGPT and Claude subscriptions**: the Docker image includes a fork of [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI). Admins connect Codex (ChatGPT) and Claude.ai accounts in **Admin → Accounts**, watch each account's 5-hour and weekly limits, use the provider's limit resets, and see per-account statistics.
+- **Models from the proxy**: loaded automatically from `GET /v1/models`. Admins choose which are enabled. Includes a model + reasoning-effort selector (efforts are capped at X-High; Luna also offers "Disabled").
 - **Context indicator**: a ring in the composer with a hover card showing the context breakdown, thread spend, and what's left of your weekly/monthly budget.
 - **Documents**: attach PDFs and UTF-8 text/code files (CSV, JSON, Markdown, source code…) as well as images. Their text goes to the model, and the originals are copied into the thread's sandbox.
 - **Projects**: folders of threads with shared instructions, reference files, and a default model.
@@ -26,46 +27,35 @@ Built with Next.js 16 (App Router), Prisma 7 + PostgreSQL, Better Auth, Tailwind
 
 ## Quick start (local development)
 
-Requirements: Node 20.19+/22.12+/24+, pnpm 10, PostgreSQL 15+ and a running [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI).
+Requirements: Node 20.19+/22.12+/24+, pnpm 10, PostgreSQL 15+, and Go 1.26+ to run the built-in proxy locally.
 
 ```bash
 pnpm install
-cp .env.example .env            # fill in DATABASE_URL, BETTER_AUTH_SECRET, CLIPROXY_*
+cp .env.example .env            # fill in DATABASE_URL, BETTER_AUTH_SECRET
+scripts/cliproxy-dev.sh         # builds and runs the proxy; prints the CLIPROXY_* lines for .env
 pnpm db:deploy                  # apply migrations
 pnpm dev
 ```
 
 Open http://localhost:3000. You'll be sent to **/register** to create the admin account. Then:
 
-1. **Admin → Models**: click **Sync now**, enable the models people may use, and click **Edit** to set prices. Without a price, spend can't be counted (see *Pricing*).
-2. **Admin → Settings**: set default spend limits, the web search default, and an optional system prompt.
-3. **Admin → Users → Invite**: create invite links for other people.
+1. **Admin → Accounts**: click **Connect account** and sign in to a ChatGPT or Claude subscription (see *Built-in proxy*).
+2. **Admin → Models**: click **Sync now**, enable the models people may use, and click **Edit** to set prices. Without a price, spend can't be counted (see *Pricing*).
+3. **Admin → Settings**: set default spend limits, the web search default, and an optional system prompt.
+4. **Admin → Users → Invite**: create invite links for other people.
 
-### CLIProxyAPI
+### Using your own CLIProxyAPI
 
-Obot only talks to CLIProxyAPI's OpenAI-compatible `GET /v1/models` and `POST /v1/responses` endpoints.
-
-```yaml
-# CLIProxyAPI config.yaml
-port: 8317
-access:
-  api-keys:
-    - "a-long-random-key-for-obot"
-```
-
-```bash
-CLIPROXY_BASE_URL="http://localhost:8317"
-CLIPROXY_API_KEY="a-long-random-key-for-obot"
-```
+With `CLIPROXY_MODE="external"` (the default outside Docker), obot uses any CLIProxyAPI you point it at. Chat only needs `CLIPROXY_BASE_URL` and a client key in `CLIPROXY_API_KEY`. Set `CLIPROXY_MANAGEMENT_KEY` too to manage its accounts from **Admin → Accounts**; checking limits and using resets need obot's fork (`scripts/cliproxy-dev.sh` builds it).
 
 ## Docker
 
 ```bash
-cp .env.example .env   # set BETTER_AUTH_SECRET, APP_URL, CLIPROXY_* (and POSTGRES_PASSWORD)
+cp .env.example .env   # set BETTER_AUTH_SECRET, APP_URL (and POSTGRES_PASSWORD)
 docker compose up -d --build
 ```
 
-The image runs `prisma migrate deploy` on start, then the Next.js standalone server. Uploaded images and Postgres data live in named volumes. To run CLIProxyAPI in the same stack, see the commented `cliproxyapi` service in `docker-compose.yml`.
+The image runs `prisma migrate deploy` on start, then the built-in proxy and the Next.js standalone server under `tini`. If either process exits, the container exits and the restart policy brings both back. The proxy listens only on `127.0.0.1` inside the container; nothing extra is published. Its keys are generated on first start and stored with the connected accounts' sign-ins in `/app/data/cliproxy` (the `obot-data` volume), next to uploads. Postgres data lives in its own volume.
 
 ---
 
@@ -177,12 +167,28 @@ PNG, JPEG, WebP and GIF up to 10 MB each, 5 per message.
 
 `src/config/model-metadata.ts` has zod-validated metadata for **GPT-6.1 Sol**, **GPT-6 Astra** and **GPT-6 Luna** (source: OpenAI model pages, verified 2026-11-02): context window, max input and output, knowledge cutoff, modalities, reasoning efforts (capped at `xhigh`), web search support and reference prices. Models without metadata get generic defaults, and admins can override display names and context windows.
 
+### Built-in proxy
+
+`cliproxy/` is a vendored fork of CLIProxyAPI (Go, MIT). The image builds it with `-tags obot`, which limits it to **Codex (ChatGPT) and Claude.ai accounts** and the **OpenAI** (`/v1/models`, `/v1/chat/completions`, `/v1/responses`) and **Anthropic** (`/v1/messages`) endpoints. [cliproxy/OBOT_FORK.md](cliproxy/OBOT_FORK.md) lists every change from upstream.
+
+- **Management**: obot's server talks to the proxy's `/v8/management` API with the management key. The key never reaches the browser, and every route under `/api/admin/proxy` requires an admin.
+- **Connecting accounts**: the proxy's OAuth clients redirect to fixed `localhost` addresses (the ones the official CLIs use). Nothing listens there in a container, so after signing in, the admin copies the address of the page that didn't load and pastes it into obot. obot checks that it's the expected callback for the sign-in it started, then hands it to the proxy to finish the exchange.
+- **Limits**: each account card shows the 5-hour and weekly windows from the last response's rate-limit headers. **Check limits** asks the provider directly (`/obot/accounts/:id/quota` in the fork).
+- **Resets**: ChatGPT reset credits and Claude reset grants are limited, so using one asks for confirmation. The browser creates one request id per confirmation, and the provider receives it as an idempotency key, so retrying the same confirmation doesn't ask for a second reset. An unclear answer is reported as such and never retried automatically. After a reset the account's local cooldown is cleared. **Clear cooldown** only clears obot's own back-off and spends nothing.
+- **Statistics**: the proxy keeps per-request usage in memory for an hour. obot drains it every 5 seconds into `proxy_usage_record` (append-only, deduplicated by a hash of each record) and charts requests, failures, tokens and latency per account and model. Client IPs, user agents and error bodies aren't stored.
+- **Settings**: routing (round robin or fill first), conversation affinity and retries are stored in Postgres and pushed to the proxy on start and on save. The container regenerates the proxy's config file on every start.
+- **Audit log**: connecting, removing, enabling, disabling, token refreshes, cooldown clears and resets are recorded in `proxy_account_event` (append-only) and shown under **Settings → Activity**.
+- **Updating upstream**: `scripts/cliproxy-sync.sh <tag>` 3-way merges a newer upstream release into `cliproxy/`.
+
+> **Terms of service:** using personal ChatGPT or Claude subscriptions to serve several people may break OpenAI's or Anthropic's terms, and providers can limit or suspend accounts. Decide whether that's acceptable for your instance.
+
 ## Project layout
 
 ```
 prisma/                      schema + migrations (incl. append-only triggers)
 src/config/                  env validation, model metadata
-src/server/llm/              CLIProxyAPI client, model catalog, request builder, stream normalizer
+src/server/llm/              proxy client, model catalog, request builder, stream normalizer
+src/server/cliproxy/         built-in proxy: management client, accounts, connect flow, quota/resets, usage ingest, stats
 src/server/agent/            run manager, turns (send/edit/regenerate), threads, titles
 src/server/billing/          pricing, limits (pure), usage ledger + reports
 src/server/web/              fetch_url: SSRF guard, fetch + HTML/PDF → markdown
@@ -193,6 +199,8 @@ src/app/api/                 route handlers
 src/components/chat/         composer, model selector, context ring, messages, part renderers
 src/components/usage|admin/  usage dashboard, admin screens
 tests/                       Vitest unit tests (in-memory, no DB/network)
+cliproxy/                    vendored CLIProxyAPI fork (Go); see cliproxy/OBOT_FORK.md
+docker/                      Dockerfile, entrypoint (runs the proxy + app), proxy config template
 ```
 
 ## Scripts
@@ -206,6 +214,8 @@ tests/                       Vitest unit tests (in-memory, no DB/network)
 | `pnpm lint` / `pnpm typecheck` | ESLint / TypeScript |
 | `pnpm db:migrate` | Create and apply a migration in development |
 | `pnpm db:deploy` | Apply migrations (production) |
+| `scripts/cliproxy-dev.sh` | Build and run the built-in proxy locally (Go 1.26+) |
+| `scripts/cliproxy-sync.sh <tag>` | Merge a newer upstream CLIProxyAPI release into `cliproxy/` |
 
 ## Privacy note
 

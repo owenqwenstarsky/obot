@@ -8,3 +8,10 @@ src/generated
 !.env.example
 coverage
 *.log
+# Vendored proxy: only the Go sources are needed for the image
+cliproxy/assets
+cliproxy/docs
+cliproxy/examples
+cliproxy/test
+cliproxy/auths
+cliproxy/config.yaml

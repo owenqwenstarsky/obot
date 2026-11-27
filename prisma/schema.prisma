@@ -64,6 +64,16 @@ enum UsageKind {
   SUBAGENT
 }
 
+enum ProxyAccountEventKind {
+  CONNECTED
+  REMOVED
+  ENABLED
+  DISABLED
+  TOKEN_REFRESHED
+  COOLDOWN_CLEARED
+  RESET_CLAIMED
+}
+
 enum PromptScope {
   USER
   INSTANCE
@@ -144,6 +154,7 @@ model User {
   memories       Memory[]
   threadShares   ThreadShare[]
   prompts        Prompt[]
+  proxyEvents    ProxyAccountEvent[]
 
   @@map("user")
 }
@@ -240,6 +251,10 @@ model AppSettings {
   fetchUrlEnabled           Boolean             @default(true)
   memoryEnabled             Boolean             @default(true)
   sharingEnabled            Boolean             @default(true)
+  /// Built-in CLIProxyAPI routing: "round-robin" or "fill-first".
+  proxyRoutingStrategy      String              @default("round-robin")
+  proxySessionAffinity      Boolean             @default(false)
+  proxyRequestRetry         Int                 @default(3)
   updatedAt                 DateTime            @updatedAt
 
   @@map("app_settings")
@@ -601,4 +616,57 @@ model Prompt {
   @@index([userId])
   @@index([scope])
   @@map("prompt")
+}
+
+// ───────────────────────────── Built-in proxy (CLIProxyAPI fork) ─────────────────────────────
+
+/// One request served by the built-in proxy, drained from its in-memory usage queue.
+/// Append-only (database trigger). `recordHash` makes ingestion idempotent.
+model ProxyUsageRecord {
+  id                  String   @id @default(cuid())
+  recordHash          String   @unique
+  occurredAt          DateTime
+  provider            String
+  model               String
+  alias               String?
+  endpoint            String?
+  authIndex           String?
+  /// Account email/label at ingestion time, so stats survive removing the account.
+  account             String?
+  requestId           String?
+  stream              Boolean  @default(false)
+  failed              Boolean  @default(false)
+  statusCode          Int?
+  latencyMs           Int?
+  ttftMs              Int?
+  inputTokens         Int      @default(0)
+  outputTokens        Int      @default(0)
+  reasoningTokens     Int      @default(0)
+  cachedTokens        Int      @default(0)
+  cacheCreationTokens Int      @default(0)
+  totalTokens         Int      @default(0)
+  reasoningEffort     String?
+  serviceTier         String?
+  createdAt           DateTime @default(now())
+
+  @@index([occurredAt])
+  @@index([authIndex, occurredAt])
+  @@map("proxy_usage_record")
+}
+
+/// Audit log of admin actions on proxy accounts. Append-only (database trigger).
+model ProxyAccountEvent {
+  id        String                @id @default(cuid())
+  kind      ProxyAccountEventKind
+  provider  String?
+  authIndex String?
+  account   String?
+  actorId   String?
+  actor     User?                 @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  detail    Json?
+  createdAt DateTime              @default(now())
+
+  @@index([createdAt])
+  @@index([authIndex, createdAt])
+  @@map("proxy_account_event")
 }

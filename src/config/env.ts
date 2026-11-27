@@ -10,6 +10,10 @@ const envSchema = z.object({
     .default("http://localhost:8317")
     .transform((v) => v.replace(/\/+$/, "").replace(/\/v1$/, "")),
   CLIPROXY_API_KEY: z.string().default(""),
+  /** `embedded`: the proxy runs inside this container (Docker image). `external`: you run it yourself. */
+  CLIPROXY_MODE: z.enum(["embedded", "external"]).default("external"),
+  /** Management key for the proxy's /v8/management API. Enables Admin → Accounts. Never sent to browsers. */
+  CLIPROXY_MANAGEMENT_KEY: z.string().default(""),
   BETTER_AUTH_SECRET: z.string().min(16, "BETTER_AUTH_SECRET must be at least 16 characters"),
   APP_URL: z.string().url().default("http://localhost:3000"),
   UPLOAD_DIR: z.string().default("./data/uploads"),

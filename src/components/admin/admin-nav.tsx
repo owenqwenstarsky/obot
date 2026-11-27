@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Boxes, Settings2, Users } from "lucide-react";
+import { BarChart3, Boxes, KeyRound, Settings2, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const TABS = [
   { href: "/admin/users", label: "Users", icon: Users },
   { href: "/admin/models", label: "Models", icon: Boxes },
+  { href: "/admin/accounts", label: "Accounts", icon: KeyRound },
   { href: "/admin/settings", label: "Settings", icon: Settings2 },
   { href: "/admin/usage", label: "Usage", icon: BarChart3 },
 ];

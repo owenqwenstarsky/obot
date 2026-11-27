@@ -51,3 +51,6 @@ next-env.d.ts
 # vendored CLIProxyAPI fork: keep its example env files
 !/cliproxy/.env.example
 !/cliproxy/.env.cluster.example
+
+# local build/run of the built-in proxy (scripts/cliproxy-dev.sh)
+/.cliproxy-dev/
