@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/constant"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/obot"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/pluginhost"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/runtime/executor"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
@@ -349,6 +350,10 @@ func (s *Service) registerExecutorsForAuths(auths []*coreauth.Auth, forceReplace
 
 func (s *Service) registerExecutorForAuth(a *coreauth.Auth, forceReplace bool) {
 	if s == nil || s.coreManager == nil || a == nil {
+		return
+	}
+	if !obot.ProviderAllowed(a.Provider) { // obot fork: skip providers outside the allowlist
+		obot.InfoOnce("executor:"+strings.ToLower(a.Provider), "obot: executor for provider %q is not registered in this build", a.Provider)
 		return
 	}
 	s.cfgMu.RLock()

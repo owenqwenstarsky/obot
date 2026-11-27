@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/kimi"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/clienterror"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/obot"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/proxyutil"
 )
@@ -398,6 +399,10 @@ func (h *Handler) StartOAuthV8(c *gin.Context) {
 		})
 	}
 
+	if provider != "" && !obot.OAuthProviderAllowed(provider) { // obot fork
+		c.JSON(http.StatusNotFound, gin.H{"error": "provider not supported in this build"})
+		return
+	}
 	c.Set(oauthSessionProviderContextKey, provider)
 
 	switch strings.ToLower(strings.TrimSpace(provider)) {

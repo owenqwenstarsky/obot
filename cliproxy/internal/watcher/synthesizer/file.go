@@ -15,6 +15,7 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/codex"
 	kimiauth "github.com/router-for-me/CLIProxyAPI/v8/internal/auth/kimi"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/obot"
 	coreauth "github.com/router-for-me/CLIProxyAPI/v8/sdk/cliproxy/auth"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 	log "github.com/sirupsen/logrus"
@@ -117,6 +118,10 @@ func synthesizeFileAuths(ctx *SynthesisContext, fullPath string, data []byte) ([
 	provider := strings.ToLower(strings.TrimSpace(t))
 	if provider == "gemini" {
 		provider = "gemini-cli"
+	}
+	if !obot.ProviderAllowed(provider) { // obot fork: keep the file on disk but never load it
+		obot.WarnOnce("auth-file:"+fullPath+":"+provider, "obot: ignoring auth file %s: provider %q is not supported in this build", filepath.Base(fullPath), provider)
+		return nil, false, nil
 	}
 	defaultID := fileRelativeAuthID(ctx.AuthDir, fullPath)
 	defaultFileName := filepath.Base(fullPath)

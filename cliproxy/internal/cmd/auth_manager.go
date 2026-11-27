@@ -12,7 +12,7 @@ import (
 //   - *sdkAuth.Manager: A configured authentication manager instance
 func newAuthManager() *sdkAuth.Manager {
 	store := sdkAuth.GetTokenStore()
-	manager := sdkAuth.NewManager(store,
+	manager := sdkAuth.NewManager(store, obotAllowedAuthenticators( // obot fork: drop non-allowed providers
 		sdkAuth.NewCodexAuthenticator(),
 		sdkAuth.NewClaudeAuthenticator(),
 		sdkAuth.NewAntigravityAuthenticator(),
@@ -23,6 +23,6 @@ func newAuthManager() *sdkAuth.Manager {
 		sdkAuth.CopilotAuthenticator{},
 		sdkAuth.NewDevinAuthenticator(),
 		sdkAuth.NewMetaAuthenticator(),
-	)
+	)...)
 	return manager
 }

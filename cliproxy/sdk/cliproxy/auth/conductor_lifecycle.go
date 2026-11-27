@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/copilot"
 	internalconfig "github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/obot"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -1011,6 +1012,10 @@ func (m *Manager) Load(ctx context.Context) error {
 	}
 	for _, auth := range items {
 		if auth == nil || auth.ID == "" {
+			continue
+		}
+		if !obot.ProviderAllowed(auth.Provider) { // obot fork: never load credentials of other providers
+			obot.WarnOnce("load:"+auth.ID+":"+auth.Provider, "obot: ignoring credential %s: provider %q is not supported in this build", auth.ID, auth.Provider)
 			continue
 		}
 		NormalizeCredentialMetadata(auth.Metadata)

@@ -21,6 +21,7 @@ import (
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/auth/codex"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/clienterror"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/config"
+	"github.com/router-for-me/CLIProxyAPI/v8/internal/obot"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/registry"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/util"
 	"github.com/router-for-me/CLIProxyAPI/v8/internal/watcher/synthesizer"
@@ -701,6 +702,9 @@ func (h *Handler) buildAuthFromFileData(path string, data []byte) (*coreauth.Aut
 	if provider == "" {
 		provider = "unknown"
 	}
+	if !obot.ProviderAllowed(provider) { // obot fork
+		return nil, fmt.Errorf("%w: provider not supported in this build", errInvalidAuthFile)
+	}
 	label := provider
 	if email, ok := metadata["email"].(string); ok && email != "" {
 		label = email
@@ -855,6 +859,9 @@ func (h *Handler) buildAuthsFromFileDataV8(path string, data []byte) ([]*coreaut
 	provider, _ := metadata["type"].(string)
 	if strings.TrimSpace(provider) == "" {
 		provider = "unknown"
+	}
+	if !obot.ProviderAllowed(provider) { // obot fork
+		return nil, nil, fmt.Errorf("%w: provider not supported in this build", errInvalidAuthFile)
 	}
 	label := provider
 	if email, ok := metadata["email"].(string); ok && email != "" {
