@@ -35,7 +35,8 @@ export function UsageChart({
   metric,
   modelNames,
 }: {
-  report: UsageReport;
+  /** Only the per-day series is used, so other reports (e.g. proxy stats) can reuse the chart. */
+  report: Pick<UsageReport, "byDay">;
   from: Date | null;
   to: Date | null;
   metric: ChartMetric;

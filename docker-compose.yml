@@ -1,4 +1,4 @@
-# Obot: app + Postgres. Copy .env.example to .env and fill in the secrets first.
+# Obot: app (with the built-in proxy) + Postgres. Copy .env.example to .env and fill in the secrets first.
 #   docker compose up -d --build
 
 services:
@@ -13,13 +13,15 @@ services:
       DATABASE_URL: postgresql://obot:${POSTGRES_PASSWORD:-obot}@db:5432/obot
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET in .env}
       APP_URL: ${APP_URL:-http://localhost:3000}
-      CLIPROXY_BASE_URL: ${CLIPROXY_BASE_URL:-http://host.docker.internal:8317}
+      # The built-in proxy runs inside this container; connect accounts in Admin → Accounts.
+      # Its keys are generated on first start and kept in the obot-data volume. Set these only
+      # to choose your own values.
+      CLIPROXY_MANAGEMENT_KEY: ${CLIPROXY_MANAGEMENT_KEY:-}
       CLIPROXY_API_KEY: ${CLIPROXY_API_KEY:-}
       UPLOAD_DIR: /app/data/uploads
     volumes:
+      # Uploads, sandboxes and the proxy's account sign-ins (/app/data/cliproxy).
       - obot-data:/app/data
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     depends_on:
       db:
         condition: service_healthy
@@ -38,17 +40,6 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
-
-  # Optional: run CLIProxyAPI alongside Obot. Uncomment, provide a config.yaml with
-  # `access.api-keys`, then set CLIPROXY_BASE_URL=http://cliproxyapi:8317 for the app.
-  # cliproxyapi:
-  #   image: eceasy/cli-proxy-api:latest
-  #   restart: unless-stopped
-  #   ports:
-  #     - "8317:8317"
-  #   volumes:
-  #     - ./cliproxy/config.yaml:/CLIProxyAPI/config.yaml
-  #     - ./cliproxy/auths:/root/.cli-proxy-api
 
 volumes:
   obot-data:

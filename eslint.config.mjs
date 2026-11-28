@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Generated bundle (scripts/build-artifact-runtime.mjs).
     "public/artifact-runtime/**",
+    // Vendored CLIProxyAPI fork (Go); has its own tooling.
+    "cliproxy/**",
   ]),
 ]);
 
